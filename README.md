@@ -36,13 +36,13 @@ flutter test --exclude-tags diagnostic
 flutter test --tags diagnostic --reporter expanded
 ```
 
-The baseline suite checks model parsing, repository requests, watchlist persistence, BLoC states, navigation, WebSocket subscription operations, and the mock server’s failure modes. The diagnostics assert the **current observations** so they can serve as reproducible starting points. A passing diagnostic can confirm that a reliability fault is present.
+The baseline suite checks model parsing, repository requests, watchlist persistence, BLoC states, navigation, WebSocket subscription operations, and the mock server’s failure modes. The diagnostic suite checks recovery after repeated interruptions, overlapping subscriptions during connection startup, and delayed, duplicate, and out-of-order delivery.
 
-## Streaming exercise
+## Streaming behavior
 
-The app exposes a manual reconnect action in Settings. The baseline uses a single delayed retry per disconnect and displays accepted frames in arrival order. Market and quote-detail flows can request the same symbol, and concurrent reconnect requests can open multiple connections. Under an outage that outlasts the retry, the app may stay disconnected. The current snapshot stays visible while the app remains open. The watchlist and display preferences persist in Hive, while quotes and history are held in memory.
+The app retries failed connections with capped exponential backoff and jitter. Settings also offers a manual reconnect action. Market and quote-detail views share one subscription per symbol on each connection. The app compares timestamps first and uses sequence numbers to break ties. This allows a newer quote with a reset sequence to replace an older quote, and protects live prices when a REST snapshot arrives late.
 
-The targets for later engineering work are recovery within five seconds of restoration under controlled conditions, zero duplicate active subscriptions per symbol, and no older update overwriting a newer valid update. The current implementation leaves those targets open. See the [mock server guide](mock_server/README.md) for scenario controls.
+The controlled recovery test checks that quotes are resubscribed within five seconds of service restoration. The last known prices stay visible while the app remains open. Hive stores watchlist and display preferences, and quotes and history are held in memory. See the [mock server guide](mock_server/README.md) for scenario controls.
 
 ## Dependencies
 

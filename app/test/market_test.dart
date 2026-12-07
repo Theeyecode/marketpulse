@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
@@ -17,7 +18,7 @@ class MockRepository extends Mock implements QuoteRepository {}
 
 class MockSocket extends Mock implements MarketSocket {}
 
-final quote = parseQuote({
+const quotePayload = {
   'symbol': 'AVLX',
   'name': 'Avelix Solar',
   'price': 105,
@@ -28,7 +29,8 @@ final quote = parseQuote({
   'volume': 195032,
   'timestamp': '2026-01-30T16:00:00Z',
   'sequence': 42,
-});
+};
+final quote = parseQuote(quotePayload);
 
 void main() {
   test('parses a quote and calculates signed movement', () {
@@ -80,6 +82,32 @@ void main() {
       const MarketState(phase: MarketPhase.failed),
     ],
   );
+
+  test('a late REST snapshot preserves a newer streamed quote', () async {
+    final updates = StreamController<Quote>();
+    final snapshot = Completer<List<Quote>>();
+    when(() => repository.updates).thenAnswer((_) => updates.stream);
+    when(repository.snapshot).thenAnswer((_) => snapshot.future);
+    final cubit = MarketCubit(repository);
+    addTearDown(() async {
+      await cubit.close();
+      await updates.close();
+    });
+
+    final loading = cubit.load();
+    final received = cubit.stream.firstWhere(
+      (state) => state.quotes['AVLX'] == quote,
+    );
+    updates.add(quote);
+    await received;
+    snapshot.complete([
+      parseQuote({...quotePayload, 'price': 103, 'sequence': 41}),
+    ]);
+    await loading;
+
+    expect(cubit.state.phase, MarketPhase.ready);
+    expect(cubit.state.quotes['AVLX'], quote);
+  });
 
   test('watchlist adds, removes, and survives reopening the box', () async {
     final directory = await Directory.systemTemp.createTemp('marketpulse');
